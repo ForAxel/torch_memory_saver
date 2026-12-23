@@ -76,12 +76,15 @@ class MusaMemPool:
         # so neutralize it for the scope; an uncaught error would kill the
         # worker. release() calls the real empty_cache() after this scope.
         saved = []
+        # Save all original functions before patching either module, since
+        # torchada may synchronize empty_cache between torch.musa and torch.cuda.
         for module_name in ("musa", "cuda"):
             module = getattr(torch, module_name, None)
             if module is not None and hasattr(module, "empty_cache"):
                 saved.append((module, module.empty_cache))
-                module.empty_cache = lambda *a, **k: None
         try:
+            for module, _ in saved:
+                module.empty_cache = lambda *a, **k: None
             with torch.musa.use_mem_pool(self._pool):
                 yield
         finally:
